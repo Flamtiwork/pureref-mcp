@@ -57,6 +57,9 @@ a = next(x for x in L.ALIAS if L.ALIAS[x].startswith("Ctrl+Alt+Shift"))
 check("alias of an action with three modifiers", L._alias_keys(a).startswith("ctrl+alt+shift+F"), L._alias_keys(a))
 check("file dialog titles", all(L.FILE_DIALOG_RX.search(t) for t in ("Save As", "Open File", "Сохранить как", "Load images"))
       and not L.FILE_DIALOG_RX.search("PureRef - board.pur"))
+import pureref_core as C  # noqa: E402
+check("card fonts: Linux fonts listed", any("DejaVu" in f for f in C.CARD_FONTS) and any("Liberation" in f for f in C.CARD_FONTS))
+check("card font found on this computer", hasattr(C._card_font(40), "path"), "install ttf-dejavu")
 
 print(f"RESULT live_linux_test: {'OK' if not fails else str(fails) + ' FAIL'}")
 sys.exit(1 if fails else 0)

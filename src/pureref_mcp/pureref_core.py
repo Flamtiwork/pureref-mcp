@@ -484,13 +484,31 @@ def _image_size(path):
         return None
 
 
+# Bold fonts with Cyrillic, first found wins: Windows, then Linux (ttf-dejavu, ttf-liberation, noto-fonts), then macOS.
+# Pillow looks a bare file name up in the system font folders (Windows Fonts, XDG data dirs on Linux).
+CARD_FONTS = ("arialbd.ttf", "DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf", "NotoSans-Bold.ttf",
+              "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+              "/usr/share/fonts/liberation/LiberationSans-Bold.ttf", "/usr/share/fonts/noto/NotoSans-Bold.ttf",
+              "/System/Library/Fonts/Supplemental/Arial Bold.ttf")
+
+
+def _card_font(size):
+    for name in CARD_FONTS:
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    _log("pureref: no bold TrueType font found for title cards (install ttf-dejavu) - using Pillow's default")
+    try:
+        return ImageFont.load_default(size)      # Pillow 10.1+: scalable default font
+    except TypeError:
+        return ImageFont.load_default()
+
+
 def _card(text, path, w=4000, h=500):
     im = PILImage.new("RGB", (w, h), (40, 40, 40))
     d = ImageDraw.Draw(im)
-    try:
-        font = ImageFont.truetype("arialbd.ttf", int(h * 0.42))
-    except OSError:
-        font = ImageFont.load_default()
+    font = _card_font(int(h * 0.42))
     d.text((40, int(h * 0.2)), text, fill=(255, 215, 0), font=font)
     im.save(path)
 
