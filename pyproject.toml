@@ -1,23 +1,24 @@
 [project]
 name = "pureref-mcp"
-version = "0.1.0"
-description = "MCP server for PureRef 2.x: build and export boards headlessly, drive the live PureRef window (every menu action, mouse, notes, dialogs)"
+version = "0.2.0"
+description = "MCP server for PureRef 2.x on Windows and Linux: build, group and export boards headlessly, drive the live PureRef window (every menu action, mouse, notes, dialogs)"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Flamtiwork" }]
 requires-python = ">=3.11"
-keywords = ["mcp", "pureref", "reference", "claude", "model-context-protocol"]
+keywords = ["mcp", "pureref", "reference", "claude", "model-context-protocol", "linux"]
 classifiers = [
     "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Topic :: Multimedia :: Graphics",
 ]
 dependencies = [
     "mcp>=2.3",
-    "pywinauto>=0.6.8",
-    "pywin32>=306",
     "pillow>=10",
+    "pywinauto>=0.6.8; sys_platform == 'win32'",
+    "pywin32>=306; sys_platform == 'win32'",
 ]
 
 [project.urls]
