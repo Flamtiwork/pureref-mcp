@@ -140,9 +140,15 @@ def _active():
 
 
 def _activate(w):
-    _x("windowactivate", "--sync", w, check=False, timeout=5)
-    if _active() != w:
-        _x("windowfocus", "--sync", w, check=False, timeout=5)
+    """best effort: a Qt popup (context menu) cannot be activated, and `--sync` then waits forever — so a timeout
+    is not an error (it is already on top and has the input)"""
+    for cmd in ("windowactivate", "windowfocus"):
+        try:
+            _x(cmd, "--sync", w, check=False, timeout=3)
+        except subprocess.TimeoutExpired:
+            pass
+        if _active() == w:
+            break
     time.sleep(0.2)
 
 
@@ -185,20 +191,46 @@ def _to_screen(x, y):
     return int(l + x / k), int(t + y / k)
 
 
-def _grab_window(max_width):
-    """grabs the main window plus any PureRef dialog sticking out of it (X11 root crop: XWayland windows too)"""
-    l, t, r, b = _rect(_win())
-    for d in _process_dialogs(STATE["pid"]):
-        dl, dt, dr, db = d["rect"]
-        l, t, r, b = min(l, dl), min(t, dt), max(r, dr), max(b, db)
-    l, t = max(l, 0), max(t, 0)
+def _grab_one(w):
+    """one X window by id (ImageMagick `import -window <id>`); works under XWayland, where the root window is not
+    readable (KDE Plasma on Wayland: root crop fails with 'missing an image filename' / X get_image error 8)"""
+    p = subprocess.run(["import", "-silent", "-window", str(w), "png:-"], capture_output=True, timeout=20)
+    if p.returncode or not p.stdout:
+        raise RuntimeError("import -window %s failed: %s" % (w, p.stderr.decode(errors="replace").strip()[:200]))
+    return PILImage.open(io.BytesIO(p.stdout)).convert("RGB")
+
+
+def _grab_root(l, t, r, b):
+    """crop of the X root window: plain X11 sessions; under XWayland usually unreadable"""
     if shutil.which("import"):
-        png = subprocess.run(["import", "-silent", "-window", "root", "-crop", f"{r - l}x{b - t}+{l}+{t}", "+repage",
-                              "png:-"], capture_output=True, timeout=20).stdout
-        im = PILImage.open(io.BytesIO(png)).convert("RGB")
-    else:
-        from PIL import ImageGrab
-        im = ImageGrab.grab(bbox=(l, t, r, b), xdisplay=os.environ.get("DISPLAY"))
+        p = subprocess.run(["import", "-silent", "-window", "root", "-crop", f"{r - l}x{b - t}+{l}+{t}", "+repage",
+                            "png:-"], capture_output=True, timeout=20)
+        if p.returncode or not p.stdout:
+            raise RuntimeError("import -window root failed: %s" % p.stderr.decode(errors="replace").strip()[:200])
+        return PILImage.open(io.BytesIO(p.stdout)).convert("RGB")
+    from PIL import ImageGrab
+    return ImageGrab.grab(bbox=(l, t, r, b), xdisplay=os.environ.get("DISPLAY"))
+
+
+def _grab_window(max_width):
+    """grabs the main window plus any PureRef dialog sticking out of it. Each window is grabbed by id and pasted at
+    its screen offset (works on Wayland through XWayland); the X root crop is the fallback"""
+    main = _win()
+    parts = [(main, _rect(main))] + [(d["hwnd"], d["rect"]) for d in _process_dialogs(STATE["pid"])]
+    l, t = min(p[1][0] for p in parts), min(p[1][1] for p in parts)
+    r, b = max(p[1][2] for p in parts), max(p[1][3] for p in parts)
+    l, t = max(l, 0), max(t, 0)
+    try:
+        if not shutil.which("import"):
+            raise RuntimeError("no ImageMagick import")
+        im = PILImage.new("RGB", (r - l, b - t), (30, 30, 30))
+        for w, (wl, wt, _, _) in parts:          # main first, dialogs on top
+            im.paste(_grab_one(w), (wl - l, wt - t))
+    except RuntimeError as e:
+        try:
+            im = _grab_root(l, t, r, b)
+        except Exception as e2:
+            raise RuntimeError("screenshot failed: %s; root crop: %s" % (e, e2))
     k = min(1.0, max_width / im.width)
     if k < 1:
         im = im.resize((int(im.width * k), int(im.height * k)), PILImage.LANCZOS)
